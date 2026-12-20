@@ -1,0 +1,17 @@
+{
+  "name": "@evodrive/lab",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lab": "tsx --conditions=development src/cli.ts"
+  },
+  "dependencies": {
+    "@evodrive/evo": "workspace:*",
+    "@evodrive/ml": "workspace:*",
+    "@evodrive/shared": "workspace:*",
+    "@evodrive/sim-core": "workspace:*",
+    "commander": "^13.1.0"
+  }
+}

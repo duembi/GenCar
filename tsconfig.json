@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@evodrive/shared": ["./packages/shared/src/index.ts"],
+      "@evodrive/sim-core": ["./packages/sim-core/src/index.ts"],
+      "@evodrive/evo": ["./packages/evo/src/index.ts"],
+      "@evodrive/ml": ["./packages/ml/src/index.ts"],
+      "@evodrive/runner": ["./packages/runner/src/index.ts"]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/tests/**/*.ts",
+    "apps/*/src/**/*.ts",
+    "apps/*/tests/**/*.ts",
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts"
+  ]
+}

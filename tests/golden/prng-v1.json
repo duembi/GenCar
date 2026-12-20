@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "scenario": "prng-streams",
+  "samplesPerStream": 512,
+  "digests": {
+    "0": "d9cbc4763b0b756975cfdec5dcda784c074fd5e9cf1c143e35f2871de0511dfd",
+    "1": "976ac8e91d4d7c5873a188f7a5994942d385107d9c3957eb35a3ffc09dac9c0d",
+    "2": "0a9ab122d6fcbe05effa1867c0b18705e552139650a73b22f60d541966751f07"
+  }
+}

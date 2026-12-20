@@ -1,0 +1,33 @@
+{
+  "name": "gencar",
+  "version": "0.0.1",
+  "private": true,
+  "description": "EvoDrive AI (GenCar) — Co-evolution of 2D vehicle morphology & control, censored predictive maintenance, and GNN surrogate evolution",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "build": "pnpm -r build",
+    "lab": "pnpm --filter @evodrive/lab --silent lab",
+    "golden:update": "tsx --conditions=development scripts/golden-update.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "@types/node": "^22.15.0",
+    "eslint": "^9.25.0",
+    "eslint-config-prettier": "^10.1.2",
+    "prettier": "^3.5.3",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.0",
+    "vitest": "^3.1.2"
+  }
+}

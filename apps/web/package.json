@@ -1,0 +1,13 @@
+{
+  "name": "@evodrive/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@evodrive/runner": "workspace:*",
+    "@evodrive/shared": "workspace:*"
+  }
+}

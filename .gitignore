@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+*.tsbuildinfo
+
+# Experiment runs & temporary outputs
+runs/
+coverage/
+
+# Binary ML model weights (keep *.meta.json tracked)
+models/*.onnx
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+!.env.example

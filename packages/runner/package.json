@@ -1,0 +1,24 @@
+{
+  "name": "@evodrive/runner",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@evodrive/evo": "workspace:*",
+    "@evodrive/ml": "workspace:*",
+    "@evodrive/shared": "workspace:*",
+    "@evodrive/sim-core": "workspace:*"
+  }
+}
