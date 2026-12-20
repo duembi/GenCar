@@ -17,13 +17,19 @@
     "test": "vitest run",
     "build": "pnpm -r build",
     "lab": "pnpm --filter @evodrive/lab --silent lab",
-    "golden:update": "tsx --conditions=development scripts/golden-update.ts"
+    "golden:update": "tsx --conditions=development scripts/golden-update.ts",
+    "test:cross-env": "tsx --conditions=development tests/cross-env/worker-parity.spec.ts",
+    "test:v8-cos-repro": "tsx --conditions=development tests/cross-env/v8-cos-repro.spec.ts",
+    "test:detmath-parity": "tsx --conditions=development tests/cross-env/detmath-parity.spec.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",
     "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.25.0",
     "eslint-config-prettier": "^10.1.2",
+    "fast-check": "^5.0.1",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.5.3",
     "tsx": "^4.19.3",
     "typescript": "^5.8.3",

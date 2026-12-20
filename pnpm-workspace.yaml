@@ -4,3 +4,6 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+patchedDependencies:
+  planck@1.5.1: patches/planck@1.5.1.patch

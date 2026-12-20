@@ -10,6 +10,7 @@
   "dependencies": {
     "@evodrive/evo": "workspace:*",
     "@evodrive/ml": "workspace:*",
+    "@evodrive/runner": "workspace:*",
     "@evodrive/shared": "workspace:*",
     "@evodrive/sim-core": "workspace:*",
     "commander": "^13.1.0"

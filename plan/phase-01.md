@@ -9,29 +9,29 @@
 ## Görevler
 
 ### Pist
-- [ ] `createTrack()`: başlangıç platformu, segment yürüyüşü, zorluk eğrisi `d(x)`, 3000 m, bitiş (`docs/02-sim-core.md` §3). Özel parçalar bu fazda **kapalı** (Faz 3'te açılır).
-- [ ] Pist köşe dizisi bir kez üretilir, `Float32Array` olarak paylaşılır; her dünyaya `ChainShape` kurulur.
-- [ ] İleri eğim sorgusu: verilen x için 2/4/6/8/10 m önündeki segment açısı (ikili arama).
+- [x] `createTrack()`: başlangıç platformu, segment yürüyüşü, zorluk eğrisi `d(x)`, 3000 m, bitiş (`docs/02-sim-core.md` §3). Özel parçalar bu fazda **kapalı** (Faz 3'te açılır).
+- [x] Pist köşe dizisi bir kez üretilir, `Float32Array` olarak paylaşılır; her dünyaya parçalı `ChainShape` (64 segment + hayalet köşeler) kurulur.
+- [x] İleri eğim sorgusu: verilen x için 2/4/6/8/10 m önündeki segment açısı (ikili arama).
 
 ### Genom (yalnız şasi + teker)
-- [ ] `packages/evo/src/genome/`: gen tablosu (şasi 17 gen + 4 teker slotu × 9 gen; diğer aileler tabloda yer alır ama bu fazda ifade edilmez), eşleme fonksiyonları, `randomGenome(rng)`, `repair()`.
-- [ ] `schemaVersion = 1` ve JSON serileştirme (`docs/11-data-formats.md` §1).
+- [x] `packages/shared/src/genome.ts` ve `packages/evo/src/genome/`: gen tablosu (92 sabit gen: şasi 17 + 4 teker slotu × 9; diğer aileler uyuyan gen), eşleme fonksiyonları, `randomGenome(rng)`, `repairMorph()` (`ADR-012`, `ADR-013`).
+- [x] `schemaVersion = 1` ve JSON serileştirme (`docs/11-data-formats.md` §1, `f32-base64`).
 
 ### Araç ve dünya
-- [ ] `createCarSim()`: polar şasi üçgen fixture'ları, tekerler, `WheelJoint` (yay, sönüm, aks ekseni), `groupIndex = -1`, `AutoController` torku (`docs/02-sim-core.md` §4).
-- [ ] Gözlem vektörü (20 kanal; bu fazda kullanılmayanlar 0) ve `observe()`.
-- [ ] Elenme kuralları: `flipped`, `stuck`, `fell`, `timeout`, `finished`, `physics_error`.
-- [ ] `writeSnapshot()` (24 float / araç).
-- [ ] `CarStats`: mesafe, süre, elenme sebebi.
+- [x] `createCarSim()`: polar şasi üçgen fixture'ları, tekerler, `WheelJoint` (yay, sönüm, aks ekseni), `groupIndex = -1`, `AutoController` torku (`docs/02-sim-core.md` §4).
+- [x] Gözlem vektörü (20 kanal; bu fazda kullanılmayanlar 0) ve `observe()`.
+- [x] Elenme kuralları: `flipped`, `stuck`, `fell`, `timeout`, `finished`, `physics_error`.
+- [x] `writeSnapshot()` (24 float / araç).
+- [x] `CarStats`: mesafe, süre, elenme sebebi.
 
 ### Runner ve Worker'lar
-- [ ] `packages/runner`: Worker havuzu (k = min(hardwareConcurrency − 1, 8)), araçların `carIndex` ile dağıtımı, `generationDone` bariyeri, sonuçların `carIndex` sırasına dizilmesi.
-- [ ] Hız modları: `stepsPerFrame` (1, 5, 20) ve `unlimited`.
-- [ ] Node tarafı: aynı Worker kodu `worker_threads` ile (`apps/lab` içinden), ortak soyutlama `WorkerLike`.
+- [x] `packages/runner`: Worker havuzu (k = min(hardwareConcurrency − 1, 8)), araçların `carIndex` ile dağıtımı, `generationDone` bariyeri, sonuçların `carIndex` sırasına dizilmesi.
+- [x] Hız modları: `stepsPerFrame` (1, 5, 20) ve `unlimited`.
+- [x] Node tarafı: aynı Worker kodu `worker_threads` ile (`apps/lab` içinden, `ADR-014`), ortak soyutlama `WorkerLike`.
 
 ### Ölçüm
-- [ ] `pnpm lab bench --cars 100 --steps 600`: adım başına paralel duvar saati (ortalama, p95), araç başına bellek.
-- [ ] `pnpm lab run-random --cars 100 --seed N`: tek nesil rastgele araç, `generations.jsonl` ilk satırı.
+- [x] `pnpm lab bench --cars 100 --steps 600`: adım başına paralel duvar saati (ortalama, p95, ısınma süresi), araç başına bellek.
+- [x] `pnpm lab run-random --cars 100 --seed N`: tek nesil rastgele araç, `generations.jsonl` ilk satırı.
 
 ## Kabul testleri
 

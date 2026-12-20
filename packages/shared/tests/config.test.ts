@@ -30,12 +30,25 @@ describe('SimConfigSchema and config/sim.default.json', () => {
     expect(parsed.trackFriction).toBe(0.9);
     expect(parsed.trackRestitution).toBe(0);
     expect(parsed.maxSpeedMps).toBe(80);
+    expect(parsed.track.totalLengthM).toBe(3000);
+    expect(parsed.track.lookaheadDistancesM).toEqual([2, 4, 6, 8, 10]);
+    expect(parsed.vehicle.controlPeriodSteps).toBe(3);
+    expect(parsed.vehicle.maxMassRatio).toBe(10);
+    expect(parsed.elimination.flippedDurationS).toBe(2);
+    expect(parsed.elimination.stuckWindowS).toBe(4);
+    expect(parsed.elimination.timeoutS).toBe(90);
+    expect(parsed.observation.speedNormMps).toBe(30);
   });
 
-  it('merges partial overrides and re-validates', () => {
+  it('merges nested partial overrides and re-validates', () => {
     const base = loadDefaultSimConfig();
-    const moon = mergeSimConfig(base, { gravity: { x: 0, y: -1.62 } });
+    const moon = mergeSimConfig(base, {
+      gravity: { y: -1.62 },
+      track: { totalLengthM: 1200 },
+    });
     expect(moon.gravity).toEqual({ x: 0, y: -1.62 });
+    expect(moon.track.totalLengthM).toBe(1200);
+    expect(moon.track.segmentLengthM).toBe(base.track.segmentLengthM);
     expect(moon.dt).toBe(base.dt);
   });
 
@@ -45,22 +58,27 @@ describe('SimConfigSchema and config/sim.default.json', () => {
     expect(SimConfigSchema.safeParse({ ...base, velocityIterations: 0 }).success).toBe(false);
     expect(SimConfigSchema.safeParse({ ...base, maxSpeedMps: -10 }).success).toBe(false);
     expect(SimConfigSchema.safeParse({ ...base, trackRestitution: 1.5 }).success).toBe(false);
+    expect(
+      SimConfigSchema.safeParse({ ...base, vehicle: { ...base.vehicle, maxMassRatio: 0 } }).success,
+    ).toBe(false);
   });
 
-  it('validates a well-formed RunManifest', () => {
+  it('validates a well-formed RunManifest with optional distancesDigest', () => {
     const base = loadDefaultSimConfig();
     const manifest = RunManifestSchema.parse({
-      expId: 'hello',
+      expId: 'run-random',
       seed: 7,
       schemaVersion: SCHEMA_VERSION,
       gitHash: '0000000',
       config: base,
       modelHashes: {},
       rngDigest: 'a'.repeat(64),
+      distancesDigest: 'b'.repeat(64),
       startedAt: '2026-12-20T00:00:00.000Z',
       finishedAt: '2026-12-20T00:00:00.010Z',
     });
     expect(manifest.seed).toBe(7);
     expect(manifest.schemaVersion).toBe(1);
+    expect(manifest.distancesDigest).toBe('b'.repeat(64));
   });
 });

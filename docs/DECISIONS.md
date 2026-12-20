@@ -50,3 +50,28 @@ Biçim: her karar için numara, tarih, durum (Kabul / Değiştirildi / Reddedild
 ## ADR-010 · Geliştirme kodlama ajanıyla
 - **Tarih:** 2026-12-20 · **Durum:** Kabul
 - **Karar:** Antigravity ile; `AGENTS.md` kuralları, altın tohum testleri ve faz kapıları darboğazı doğrulamaya taşır.
+
+## ADR-011 · Deterministik trigonometri (`detmath.ts` — FDLIBM 5.3) ve Planck.js yaması
+- **Tarih:** 2026-12-20 · **Durum:** Kabul
+- **Bağlam:** Node.js v22.23.5 (V8 `12.4.254.21-node.57`) ile Chromium/Chrome `158.0.8127.36` (V8 `15.8.62.31`) arasında native `Math.cos`, `Math.sin`, `Math.atan2` ve `Math.log` çıktıları 1-ULP farklılaşmaktadır (ör. `x = 2.3888449846182427` için `Math.cos(x)`: Node `0xbfe75aa131bce02b` vs Chrome `0xbfe75aa131bce02a`). Bu 1-ULP fark `decodeMorph()` ve Planck içi trigonometrik çağrılar üzerinden 2.210 adımda kaotik ayrışmaya yol açmaktadır.
+- **Karar:** Global `Math` nesnesine dokunmadan `packages/sim-core/src/detmath.ts` içine saf JS SunSoft FDLIBM 5.3 portu (`detSin`, `detCos`, `detTan`, `detAtan2`, `detLog`, `detExp`) yazılır. `planck@1.5.1` içindeki 8 yerel trigonometri takma adı (`Rot`, `Matrix`, `Position`, `Sweep`) `pnpm patch` (`patches/planck@1.5.1.patch`) ile eklenen `setTrigImpl({ sin, cos, atan2 })` üzerinden `detmath`'e yönlendirilir. `packages/shared/src/genome.ts` içindeki `decodeMorph(morph, trig, opts?)` zorunlu `TrigProvider` parametresi alır. `eslint.config.mjs`, `sim-core`, `evo`, `ml` ve `shared/src` içinde native `Math.{sin,cos,tan,atan2,exp,log,pow}` çağrılarını yasaklar.
+- **Sonuçlar:** Node ve tarayıcı Worker'ları farklı V8 sürümlerinde bile bit-bire-bir aynı fizik yörüngesi üretir; global `Math` temiz kalır; `pnpm install --frozen-lockfile` yamayı CI'da otomatik uygular.
+
+## ADR-012 · Genom tipleri, 92 genlik tablo ve `decodeMorph()` konumu (`@evodrive/shared`)
+- **Tarih:** 2026-12-20 · **Durum:** Kabul
+- **Bağlam:** `AGENTS.md` §2.6 gereği `sim-core` yalnızca `@evodrive/shared` paketini import edebilir (`@evodrive/evo`'yu import edemez). Ancak `createCarSim()` şasi köşelerini ve teker parametrelerini genomdan çözmek zorundadır.
+- **Karar:** `Genome` veri tipleri, 92 genlik sabit `GENE_TABLE`, `zod` şemaları (`GenomeJsonSchema`) ve saf `decodeMorph(morph, trig, opts?)` fonksiyonu (ADR-011 gereği zorunlu `TrigProvider` parametresiyle) `@evodrive/shared` paketine konur. Evrimsel üretim/onarım/serileştirme ve operatörler (`randomGenome`, `repairMorph`, `serializeGenome`) `@evodrive/evo/src/genome/` içinde kalır.
+- **Sonuçlar:** Paket bağımlılık yönü (`shared ← sim-core ← evo ← ml ← runner`) bozulmadan tek kaynak şema korunur.
+
+## ADR-013 · `repairMorph()` kütle oranı (≤ 10:1) idempotent onarım stratejisi
+- **Tarih:** 2026-12-20 · **Durum:** Kabul
+- **Bağlam:** `docs/03-genome.md` §3, `totalMass / minPartMass ≤ 10` kuralı için yalnızca en ağır parçanın yoğunluğunu düşürmeyi tarif eder. Maksimum yarıçaplı şasi (3 m) ile minimum yarıçaplı/yoğunluklu teker (0.2 m) bir arada geldiğinde sadece yoğunluk düşürmek oranı 10:1'in altına indiremeyebilir.
+- **Karar:** Onarım deterministik ve idempotent döngüyle uygulanır: (1) sonlu olmayan değerleri `0.5` yapıp `[0,1]`'e kırp, (2) hiç aktif teker yoksa slot 0'ı aç, (3) şasi alanı `< 0.5 m²` ise yarıçapları orantılı büyüt, (4) oran `> 10` sürdükçe önce en ağır parçanın yoğunluk genini düşür, hâlâ `> 10` ise en hafif aktif tekerin yoğunluğunu ve gerekirse yarıçapını büyüt, gerekirse şasi yarıçaplarını `chassisAreaM2 ≥ 0.5 m²` sınırını koruyarak orantılı küçült. Tüm invaryantlar sağlandığında hiçbir gene dokunulmaz.
+- **Sonuçlar:** 10.000 rastgele genom ve `fast-check` uç girdilerinin tamamı geçerli ve `repair(repair(g)) === repair(g)` idempotenttir.
+
+## ADR-014 · `apps/lab` için `@evodrive/runner` kullanımı
+- **Tarih:** 2026-12-20 · **Durum:** Kabul
+- **Bağlam:** `plan/phase-01.md`, Node tarafında aynı Worker kodunun `worker_threads` ile `WorkerLike` soyutlaması üzerinden (`apps/lab` içinden) kullanılmasını ister. `docs/01-architecture.md` §2'deki ilk tabloda `apps/lab` iç bağımlılıklarında `runner` listelenmemişti.
+- **Karar:** `eslint.config.mjs` içinde `apps/lab`'ın `@evodrive/runner`'ı import etmesine izin verilir (`@evodrive/web` yasak kalır). Worker havuzu tek yerde (`packages/runner`) tutulur.
+- **Sonuçlar:** Kod tekrarı önlenir; Worker 1 vs 4 ve tarayıcı vs Node testleri aynı çekirdeği doğrular.
+

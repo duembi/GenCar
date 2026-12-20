@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "scenario": "phase1-random-gen0",
+  "trackId": 0,
+  "scenarios": {
+    "0": {
+      "seed": 0,
+      "cars": 20,
+      "distancesDigest": "b65f1ffd0c34f70d9dcab636b6ec55ec004e62fea45246b82260efe5d4415bf4",
+      "top5": [
+        {
+          "id": "g-000000-0017",
+          "maxDistanceM": 1172.087421264933,
+          "cause": "timeout"
+        },
+        {
+          "id": "g-000000-0003",
+          "maxDistanceM": 796.7305134576452,
+          "cause": "timeout"
+        },
+        {
+          "id": "g-000000-0006",
+          "maxDistanceM": 778.9763895241695,
+          "cause": "timeout"
+        },
+        {
+          "id": "g-000000-0008",
+          "maxDistanceM": 629.4915121274149,
+          "cause": "stuck"
+        },
+        {
+          "id": "g-000000-0019",
+          "maxDistanceM": 575.0819191223331,
+          "cause": "timeout"
+        }
+      ]
+    },
+    "1": {
+      "seed": 1,
+      "cars": 20,
+      "distancesDigest": "50e937ac29b1bc3edec23ea89588911415c7ecd87b166773832f2fea6290f8b6",
+      "top5": [
+        {
+          "id": "g-000000-0001",
+          "maxDistanceM": 812.0702089870102,
+          "cause": "timeout"
+        },
+        {
+          "id": "g-000000-0017",
+          "maxDistanceM": 688.7052455951153,
+          "cause": "stuck"
+        },
+        {
+          "id": "g-000000-0007",
+          "maxDistanceM": 460.1228443645243,
+          "cause": "timeout"
+        },
+        {
+          "id": "g-000000-0014",
+          "maxDistanceM": 24.196016667790932,
+          "cause": "stuck"
+        },
+        {
+          "id": "g-000000-0012",
+          "maxDistanceM": 18.54270238909574,
+          "cause": "flipped"
+        }
+      ]
+    },
+    "2": {
+      "seed": 2,
+      "cars": 20,
+      "distancesDigest": "4da7bb82428d3f23f4077b28c1aa46b6eeb5951ad3f42d23de3d2533574b4cc1",
+      "top5": [
+        {
+          "id": "g-000000-0018",
+          "maxDistanceM": 1284.7902041526465,
+          "cause": "timeout"
+        },
+        {
+          "id": "g-000000-0012",
+          "maxDistanceM": 986.2019251318846,
+          "cause": "flipped"
+        },
+        {
+          "id": "g-000000-0011",
+          "maxDistanceM": 919.6862566573884,
+          "cause": "stuck"
+        },
+        {
+          "id": "g-000000-0017",
+          "maxDistanceM": 833.025327145207,
+          "cause": "timeout"
+        },
+        {
+          "id": "g-000000-0006",
+          "maxDistanceM": 813.8472238414961,
+          "cause": "timeout"
+        }
+      ]
+    }
+  }
+}

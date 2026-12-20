@@ -99,6 +99,48 @@ export default tseslint.config(
             'Math.random() is forbidden in sim-core/evo/ml. Use seeded PRNG from sim-core/src/rng.ts (AGENTS.md §2.1).',
         },
         {
+          object: 'Math',
+          property: 'sin',
+          message:
+            'Native Math.sin() diverges across V8 versions. Use detSin() from @evodrive/sim-core (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'cos',
+          message:
+            'Native Math.cos() diverges across V8 versions. Use detCos() from @evodrive/sim-core (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'tan',
+          message:
+            'Native Math.tan() diverges across V8 versions. Use detTan() from @evodrive/sim-core (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'atan2',
+          message:
+            'Native Math.atan2() diverges across V8 versions. Use detAtan2() from @evodrive/sim-core (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'exp',
+          message:
+            'Native Math.exp() diverges across V8 versions. Use detExp() from @evodrive/sim-core (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'log',
+          message:
+            'Native Math.log() diverges across V8 versions. Use detLog() from @evodrive/sim-core (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'pow',
+          message:
+            'Native Math.pow() may diverge across V8 versions. Avoid in sim-core/evo/ml (ADR-011).',
+        },
+        {
           object: 'globalThis',
           property: 'Date',
           message: 'Date is forbidden in sim-core/evo/ml (AGENTS.md §2.1).',
@@ -124,6 +166,62 @@ export default tseslint.config(
           message: 'DOM globals are forbidden in sim-core/evo/ml (AGENTS.md §2.1).',
         },
       ],
+    },
+  },
+  // Ban native transcendental Math.* in shared/src (must accept TrigProvider, ADR-011)
+  {
+    files: ['packages/shared/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Math',
+          property: 'random',
+          message: 'Math.random() is forbidden in @evodrive/shared (AGENTS.md §2.1).',
+        },
+        {
+          object: 'Math',
+          property: 'sin',
+          message: 'Pass TrigProvider instead of native Math.sin() in shared/src (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'cos',
+          message: 'Pass TrigProvider instead of native Math.cos() in shared/src (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'tan',
+          message: 'Native Math.tan() is forbidden in shared/src (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'atan2',
+          message: 'Native Math.atan2() is forbidden in shared/src (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'exp',
+          message: 'Native Math.exp() is forbidden in shared/src (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'log',
+          message: 'Native Math.log() is forbidden in shared/src (ADR-011).',
+        },
+        {
+          object: 'Math',
+          property: 'pow',
+          message: 'Native Math.pow() is forbidden in shared/src (ADR-011).',
+        },
+      ],
+    },
+  },
+  // detmath.test.ts verifies ULP accuracy against native Math.* references
+  {
+    files: ['packages/sim-core/tests/detmath.test.ts'],
+    rules: {
+      'no-restricted-properties': 'off',
     },
   },
   // Package dependency boundary rules (AGENTS.md §2.6 & docs/01-architecture.md §2)
@@ -248,9 +346,9 @@ export default tseslint.config(
           patterns: [
             NO_RELATIVE_CROSS_PACKAGE,
             {
-              group: ['@evodrive/runner', '@evodrive/web'],
+              group: ['@evodrive/web'],
               message:
-                'apps/lab may only import @evodrive/shared, @evodrive/sim-core, @evodrive/evo, and @evodrive/ml.',
+                'apps/lab may import @evodrive/shared, @evodrive/sim-core, @evodrive/evo, @evodrive/ml, and @evodrive/runner (ADR-014).',
             },
           ],
         },

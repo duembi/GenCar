@@ -9,5 +9,43 @@
   "allowSleep": false,
   "trackFriction": 0.9,
   "trackRestitution": 0,
-  "maxSpeedMps": 80
+  "maxSpeedMps": 80,
+  "track": {
+    "startFlatLengthM": 15,
+    "spawnXM": 5,
+    "spawnHeightOffsetM": 2,
+    "segmentLengthM": 1.5,
+    "totalLengthM": 3000,
+    "difficultyScaleM": 1500,
+    "arCoeff": 0.7,
+    "sigmaBaseRad": 0.05,
+    "sigmaMaxAddRad": 0.25,
+    "maxAngleBaseRad": 0.15,
+    "maxAngleMaxAddRad": 0.85,
+    "lookaheadDistancesM": [2, 4, 6, 8, 10]
+  },
+  "vehicle": {
+    "controlPeriodSteps": 3,
+    "autoClimbAngleRad": 0.6,
+    "autoTargetWheelSpeedRadPerSec": 20,
+    "baseSuspensionFreqHz": 4.0,
+    "baseSuspensionDampingRatio": 0.7,
+    "minChassisAreaM2": 0.5,
+    "maxMassRatio": 10,
+    "groundRayLengthM": 5
+  },
+  "elimination": {
+    "flippedDotThreshold": -0.5,
+    "flippedDurationS": 2,
+    "stuckWindowS": 4,
+    "stuckMinAdvanceM": 0.3,
+    "fellYM": -50,
+    "timeoutS": 90
+  },
+  "observation": {
+    "speedNormMps": 30,
+    "angularVelNormRadPerSec": 10,
+    "groundDistNormM": 5,
+    "windNormMps": 20
+  }
 }
