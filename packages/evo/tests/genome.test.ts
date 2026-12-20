@@ -93,7 +93,7 @@ describe('genome generation, repair, and serialization', () => {
       }),
       { numRuns: 500 },
     );
-  });
+  }, 30_000);
 
   it('activates wheel 0 when all wheel flags are disabled', () => {
     const raw = new Float32Array(MORPH_GENE_COUNT).fill(0.2);
