@@ -66,3 +66,15 @@ Kullanıcı (Emre) projeyi hem portföy hem öğrenme için yapıyor. Bu yüzden
 - Faz başında `plan/MODELS.md` ve faz dosyasındaki "Önerilen model" satırını oku. Planının ilk satırında önerilen modeli yaz. Şu an farklı bir modelde çalıştığını biliyorsan bunu belirt ve kullanıcıya geçmesini öner; kullanıcı aynı modelde devam etmeyi seçerse devam et.
 - Kendi modelini değiştirmeye çalışma; seçim kullanıcınındır.
 - Faz kapısı geçtikten sonra kullanıcıya, `plan/MODELS.md` içindeki inceleme istemiyle Gemini Carbon'da yeni bir sohbet açmasını hatırlat.
+
+## 9. Git ve GitHub iş akışı (Agentic GitHub Workflow)
+
+1. **`main` dalına doğrudan commit yasaktır.** Her değişiklik bir GitHub Issue üzerinden açılan özellik dalında (`feat/...`, `fix/...`, `docs/...`) yapılır.
+2. **Sırlar ve `.env` dosyaları asla commit edilmez.** Kimlik bilgileri, API anahtarları ve yerel ortam dosyaları `.gitignore` dışında bırakılmaz.
+3. **Issue → Branch → Geliştirme → Pull Request:**
+   - Önce aktif faz için Milestone ve Issue oluşturulur.
+   - Ajan ilgili Issue'yu okuyup özellik dalını açar; kod, test ve dokümantasyon değişikliklerini bu dalda yapar.
+   - Pull Request açıklaması yapılan değişiklikleri, doğrulama çıktılarını ve kapanacak Issue numaralarını (`Closes #N`) içerir.
+4. **Review ve CI:** `main`'e merge etmeden önce GitHub Actions CI yeşil geçmeli ve kullanıcı PR'ı inceleyip onaylamalıdır. Ajan PR'ı kendi başına merge etmez.
+5. **Release:** Her faz `main`'e birleştirildikten sonra anlamsal sürüm etiketiyle (ör. `v0.1.0`, `v0.2.0`) GitHub Release oluşturulur.
+

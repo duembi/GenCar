@@ -1,0 +1,76 @@
+diff --git a/dist/planck.d.ts b/dist/planck.d.ts
+index f00937cb5fcfdf5c1bcf0c40da50e25ebbdd162e..574047cf4c3751ac5b941ea93a1bbbcc4f10a0af 100644
+--- a/dist/planck.d.ts
++++ b/dist/planck.d.ts
+@@ -4334,4 +4334,11 @@ export {
+ 	math as Math,
+ };
+ 
++export interface TrigImpl {
++	sin?: (x: number) => number;
++	cos?: (x: number) => number;
++	atan2?: (y: number, x: number) => number;
++}
++export declare function setTrigImpl(impl: TrigImpl): void;
++
+ export {};
+diff --git a/dist/planck.js b/dist/planck.js
+index fac076d0de5179885688ba43a81a976f38d9de2b..aad51e4f18619a0059719eda0e040ebfc0f9098a 100644
+--- a/dist/planck.js
++++ b/dist/planck.js
+@@ -11899,6 +11899,25 @@
+   exports2.mixRestitution = mixRestitution;
+   exports2.stats = stats;
+   exports2.testOverlap = testOverlap;
++  
++  function setTrigImpl(impl) {
++    if (impl.sin) {
++      math_sin$2 = impl.sin;
++      math_sin$1 = impl.sin;
++      math_sin = impl.sin;
++    }
++    if (impl.cos) {
++      math_cos$2 = impl.cos;
++      math_cos$1 = impl.cos;
++      math_cos = impl.cos;
++    }
++    if (impl.atan2) {
++      math_atan2$1 = impl.atan2;
++      math_atan2 = impl.atan2;
++    }
++  }
++  
++  exports2.setTrigImpl = setTrigImpl;
+   exports2.testbed = testbed;
+   Object.defineProperties(exports2, { __esModule: { value: true }, [Symbol.toStringTag]: { value: "Module" } });
+ }));
+diff --git a/dist/planck.mjs b/dist/planck.mjs
+index fb26c5318806b2e21dcab847a2c752cd0a8a0b93..4d468dffc89997af24f1d7e9464f372fa36efdb3 100644
+--- a/dist/planck.mjs
++++ b/dist/planck.mjs
+@@ -11815,7 +11815,25 @@ const planck = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProper
+   testOverlap,
+   testbed
+ }, Symbol.toStringTag, { value: "Module" }));
++function setTrigImpl(impl) {
++  if (impl.sin) {
++    math_sin$2 = impl.sin;
++    math_sin$1 = impl.sin;
++    math_sin = impl.sin;
++  }
++  if (impl.cos) {
++    math_cos$2 = impl.cos;
++    math_cos$1 = impl.cos;
++    math_cos = impl.cos;
++  }
++  if (impl.atan2) {
++    math_atan2$1 = impl.atan2;
++    math_atan2 = impl.atan2;
++  }
++}
++
+ export {
++  setTrigImpl,
+   AABB,
+   Body,
+   BoxShape as Box,

@@ -37,3 +37,12 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Minimal V8 Math.cos repro (detCos parity)
+        run: pnpm test:v8-cos-repro
+
+      - name: Deterministic math parity (1,000,000 inputs Browser vs Node)
+        run: pnpm test:detmath-parity
+
+      - name: Cross-environment parity (Browser Worker vs Node)
+        run: pnpm test:cross-env

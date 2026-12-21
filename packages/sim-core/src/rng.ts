@@ -5,6 +5,8 @@
  * for fast, statistically strong 32-bit generation with zero per-call allocations.
  */
 
+import { detCos, detLog, detSin } from './detmath.js';
+
 const UINT32_SCALE = 0x100000000; // 2^32
 const TWO_PI = 2 * Math.PI;
 
@@ -149,11 +151,11 @@ class Xoshiro128StarStar implements Rng {
     // u1 in (0, 1] prevents Math.log(0) === -Infinity
     const u1 = (this.nextUint32() + 1) / (UINT32_SCALE + 1);
     const u2 = this.nextFloat();
-    const radius = Math.sqrt(-2 * Math.log(u1));
+    const radius = Math.sqrt(-2 * detLog(u1));
     const theta = TWO_PI * u2;
-    this.spareGaussian = radius * Math.sin(theta);
+    this.spareGaussian = radius * detSin(theta);
     this.hasSpareGaussian = true;
-    return radius * Math.cos(theta);
+    return radius * detCos(theta);
   }
 }
 
