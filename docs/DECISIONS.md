@@ -75,3 +75,16 @@ Biçim: her karar için numara, tarih, durum (Kabul / Değiştirildi / Reddedild
 - **Karar:** `eslint.config.mjs` içinde `apps/lab`'ın `@evodrive/runner`'ı import etmesine izin verilir (`@evodrive/web` yasak kalır). Worker havuzu tek yerde (`packages/runner`) tutulur.
 - **Sonuçlar:** Kod tekrarı önlenir; Worker 1 vs 4 ve tarayıcı vs Node testleri aynı çekirdeği doğrular.
 
+## ADR-015 · Parçalı dinamik `ChainShape` penceresi (64 segment, ±40 m)
+- **Tarih:** 2026-12-21 · **Durum:** Kabul
+- **Bağlam:** `docs/02-sim-core.md` §3, tüm pist zincirinin her araç dünyasına tek parça kopyalanmasını tarif eder. 3000 m / 2.132 köşelik tek `ChainShape` 100 araç kurulumunu `~1080 ms`'ye çıkarıyor ve araç başına gereksiz broadphase ağacı maliyeti yaratıyordu.
+- **Karar:** `packages/sim-core/src/car-sim.ts` içinde pist köşeleri 64 segmentlik (`TRACK_CHUNK_SEGMENTS = 64`, ~95 m) dilimlere bölünür; ardışık parçalar sınır köşesini paylaşır ve her iki uçta `setPrevVertex` / `setNextVertex` hayalet köşeleri atanır. Her araç dünyasında yalnız `[carX - 40 m, carX + 40 m]` aralığıyla kesişen parçalar (1–3 fixture) canlı tutulur.
+- **Sonuçlar:** 100 araç kurulum süresi `1079.91 ms → 44.28 ms` (24.4×) düştü; ek yerlerinde hayalet çarpışma olmaz; parça sınırı geçişi `car-sim.test.ts` içinde doğrulanır (`<= 3` aktif fixture).
+
+## ADR-016 · `observe()` yer yüksekliğinde `world.rayCast` yerine `sampleGroundYAt(pos.x)`
+- **Tarih:** 2026-12-21 · **Durum:** Kabul
+- **Bağlam:** `docs/02-sim-core.md` §6 kanal 9 için aşağı yönlü 1 adet `rayCast` öngörür. Faz 1–2 pisti kesin monoton `x`'li olduğu (köprü/sarkıt/dikey basamak yok) için broadphase üzerinden ışın atma gereksiz yere `3.25 ms / 100 araç` harcıyordu.
+- **Karar:** `pos.x ∈ [0, finishXM]` aralığında `clamp(pos.y - track.sampleGroundYAt(pos.x), 0, groundRayLengthM)` kullanılır (aralık dışında `groundRayLengthM`).
+- **Sonuçlar:** `observe()` 10.0× hızlandı (`3.251 → 0.324 ms`). Araç zeminin üstündeyken `world.rayCast` ile `< 1e-4 m` eşdeğerdir (`car-sim.test.ts`). Fark notu: şasi merkezi anlık olarak zemin altına inerse (`pos.y < groundY`) ışın zemini ıskalayıp `5 m` döndürürken bu formül `0 m` döndürür.
+- **Yeniden değerlendirme tetikleyicisi (Faz 3):** Pistte dikey basamak, köprü veya sarkıt parçaları açıldığında kanal 9 tekrar `world.rayCast` (veya hibrit sorgu) ile değiştirilmelidir.
+

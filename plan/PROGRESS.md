@@ -6,51 +6,52 @@ Ajan her faz sonunda aşağıdaki şablonla bir giriş ekler (en yeni en üstte)
 
 ---
 
-## Faz 1 — Fizik çekirdeği · 2026-12-20
+## Faz 1 — Fizik çekirdeği · 2026-12-21
 
-**Durum:** Tamamlandı (Kapı 7/7 geçti; PR incelemesi, merge ve isteğe bağlı Carbon kapı incelemesi bekleniyor)
+**Durum:** Tamamlandı (Kapı 7/7 geçti, bağımsız inceleme bulguları kapatıldı; PR #6 merge onayı bekleniyor)
 
 **Tamamlanan görevler**
-- [x] `config/sim.default.json` ve `packages/shared` (`schemaVersion = 1`, 92 genlik `GENE_TABLE`, `TrigProvider` zorunlu `decodeMorph()`, 24-float snapshot ve Worker protokolü).
+- [x] `config/sim.default.json` ve `packages/shared` (`schemaVersion = 1`, 92 genlik `GENE_TABLE`, `TrigProvider` zorunlu `decodeMorph()`, 24-float snapshot ve genişletilmiş Worker protokolü).
 - [x] `packages/sim-core/src/detmath.ts` (saf JS SunSoft FDLIBM 5.3 portu: `detSin`, `detCos`, `detTan`, `detAtan`, `detAtan2`, `detLog`, `detExp`, `DET_TRIG`, `float64ToHex`; global `Math` mutasyonu yok) ve `patches/planck@1.5.1.patch` (`setTrigImpl` yaması, `ADR-011`).
 - [x] `eslint.config.mjs`: `sim-core`, `evo`, `ml` ve `shared/src` içinde native `Math.{sin,cos,tan,atan2,exp,log,pow}` yasağı.
-- [x] `packages/evo/src/genome/`: `randomGenome()`, idempotent `repairMorph()` (`ADR-013`, 4b teker yarıçap artışı karşılaştırma hatası `nextR > prevR` düzeltildi), `f32-base64` serileştirme.
-- [x] `packages/sim-core/src/{track,controller,car-sim}.ts`: AR(1) deterministik pist (3000 m), parçalı `ChainShape` (64 segment + hayalet köşeler), `sampleGroundYAt()` gözlem sorgusu, `WheelJoint`, `AutoController`, elenme kuralları, `writeSnapshot()`, `computeStateHash()`, `dispose()`.
-- [x] `packages/runner`: `WorkerLike`, runtime-bağımsız `sim-worker-core`, Node `worker_threads` + Browser Web Worker sarmalayıcıları, `carIndex` sıralı `WorkerPool`, hız modları (`1/5/20/unlimited`).
-- [x] `apps/lab`: `run-random` ve `--warmup-steps` destekli `bench` komutları (`ADR-014`).
-- [x] `tests/golden/phase1-v1.json` (3 tohum × 20 araç; `prng-v1.json` dokunulmadı).
+- [x] `packages/evo/src/genome/`: `randomGenome()`, idempotent `repairMorph()` (`ADR-013`), `f32-base64` serileştirme.
+- [x] `packages/sim-core/src/{track,controller,car-sim}.ts`: AR(1) deterministik pist (3000 m), parçalı `ChainShape` (`ADR-015`), `sampleGroundYAt()` gözlem sorgusu (`ADR-016`), `WheelJoint`, `AutoController`, elenme kuralları, `writeSnapshot()`, `computeStateHash()`, `dispose()`.
+- [x] `packages/runner`: `WorkerLike`, runtime-bağımsız `sim-worker-core`, Node `worker_threads` (tembel `node:v8` GC kancalı) + Browser Web Worker, `carIndex` sıralı `WorkerPool`, küresel `frameSeq` snapshot birleştirici (`global aliveCount` + en fazla 1 `SNAPSHOT_FLAG_LEADER`), hız modları (`1/5/20/unlimited`).
+- [x] `apps/lab`: `run-random` ve `--warmup-steps` destekli, Worker içi canlı bellek ve `allAlive` penceresi raporlayan `bench` komutları (`ADR-014`).
+- [x] `tests/golden/phase1-v1.json` (3 tohum × 20 araç, `golden.test.ts` tohum başına asenkron; `prng-v1.json` dokunulmadı).
 - [x] `tests/cross-env/`: `v8-cos-repro.spec.ts`, `detmath-parity.spec.ts` (1.000.000 girdi), `worker-parity.spec.ts` (5 genom); `.github/workflows/ci.yml`'e eklendi.
+- [x] İnceleme sonrası eksik testler ve kapsam: `fell`, `finished`, `observe()` 0..14 sayısal doğruluk, `applyAction()` negatif/kısmi/`NaN`, `Invariant #2b` (gerçek `CarSim`), `10.000` genom gerçek `CarSim` kurulumu, 4 Worker birleşik snapshot / `setFocus` / `pause`–`resume` / hata yayılımı, `apps/lab/tests/bench.test.ts`, `@vitest/coverage-v8` (%80 eşik).
 
 **Kabul testleri**
 | Test | Komut | Sonuç |
 | --- | --- | --- |
-| 1. Determinizm | `pnpm lab run-random --cars 100 --seed 7` (2 kez) | geçti (`distancesDigest = c6e93655c3c7f3fa118a71375c7b8dcb1653e39860ef34a3bb42e5576e6863ac`, iki koşuda birebir eşit; `best=1106.65m`, `physics_error=0`) |
-| 2. Bölünme bağımsızlığı | `run-random --cars 100 --seed 7 --workers 1` vs `--workers 4` | geçti (birebir aynı `distancesDigest`; `wallMs: 26704 → 11038`) |
+| 1. Determinizm | `pnpm lab run-random --cars 100 --seed 7` | geçti (`distancesDigest = c6e93655c3c7f3fa118a71375c7b8dcb1653e39860ef34a3bb42e5576e6863ac`; `best=1106.65m`, `physics_error=0`) |
+| 2. Bölünme bağımsızlığı | `run-random --cars 100 --seed 7 --workers 1` vs `4` | geçti (birebir aynı `distancesDigest`; `pool.test.ts` 1 vs 4 geçti) |
 | 3. Çapraz ortam (Gate 3) | `pnpm test:v8-cos-repro && pnpm test:detmath-parity && pnpm test:cross-env` | geçti (Node `v22.23.5` / V8 `12.4.254.21-node.57` vs `Chrome/158.0.8127.36` / V8 `15.8.62.31`: `detmath` 1.000.000 girdide 0 bit farkı; Worker parity 5/5 bit-bire-bir eşit, araç 3: 2210 adım, `516.6841471159231m`) |
-| 4. Performans (Gate 4) | `pnpm lab bench --cars 100 --steps 600` (`workers=3`, `warmupSteps=60`) | geçti (`meanParallelStepMs = 7.075 ms < 8.0 ms`, `amortizedStepMs = 5.967 ms`, `p95ParallelStepMs = 17.072 ms`, `first60StepsMeanMs = 18.820 ms`, `warmupWallMs = 1404.08 ms`, `totalWallMs = 3580.01 ms`, `heapKBPerCar = 17.68 KB`) |
-| 5. Fizik invaryantları #1, #2, #7 | `packages/sim-core/tests/invariants.test.ts` + `car-sim.test.ts` | geçti (6/6 `car-sim` + 3/3 invaryant; raycast vs `sampleGroundYAt` `< 1e-4 m`; parça sınırı `<= 3` aktif fixture) |
-| 6. Onarım (10.000 genom + `fast-check`) | `packages/evo/tests/genome.test.ts` | geçti (5/5 test: 10.000 rastgele + 500 `fast-check`, bit-bire-bir idempotent) |
-| 7. Altın tohum regresyonu | `tests/golden/golden.test.ts` | geçti (2/2 test: `prng-v1.json` dokunulmadan geçti, `phase1-v1.json` 3 tohum × 20 araç geçti) |
+| 4. Performans (Gate 4) | `pnpm lab bench --cars 100 --steps 600` (`workers=3`, `warmupSteps=60`) | geçti (`workerMaxMeanStepMs = 6.748 ms`, `amortizedStepMs = 6.851 ms`, `meanParallelStepMs = 7.979 ms < 8.0 ms`, `p95ParallelStepMs = 21.346 ms`, `meanAliveCars = 66.72`, `allAliveSteps = 157`, `allAliveWorkerMaxMeanMs = 12.982 ms`, `heapKBPerCar = 104.89 KB` Worker canlı fark) |
+| 5. Fizik invaryantları #1, #2, #7 | `invariants.test.ts` + `car-sim.test.ts` | geçti (4/4 invaryant `#2b CarSim` dahil; 10/10 `car-sim`: `fell`, `finished`, `observe 0..14`, `applyAction`, `rayCast` `< 1e-4 m`, parça sınırı `<= 3` fixture) |
+| 6. Onarım (10.000 genom + `fast-check`) | `packages/evo/tests/genome.test.ts` | geçti (5/5 test: 10.000 rastgele genom gerçek `createCarSim` + 1 adım doğrulaması + 500 `fast-check` idempotent) |
+| 7. Altın tohum regresyonu | `tests/golden/golden.test.ts` | geçti (4/4 test: `prng-v1.json` dokunulmadan geçti, `phase1-v1.json` tohum 0/1/2 geçti) |
 
 **Ölçümler**
-- Minimal `Math.cos` hex yeniden üretimi (`x = 2.3888449846182427`, `0x40031c5ac261311a`): native Node `0xbfe75aa131bce02b` ≠ Chrome `0xbfe75aa131bce02a`; `detCos(x)`: her iki ortamda `0xbfe75aa131bce02b`.
-- 1.000.000 girdilik `detmath-parity` SHA-256: `detSin=0f13d458…`, `detCos=3557c84c…`, `detAtan2=15278927…`, `detLog=c6d11130…`, `detExp=f1592d66…` (0 bit farkı).
-- Optimizasyon etkisi (tek thread, 100 canlı araç, 60 adım ısınma, 180 adım penceresi): `create100Ms: 1079.91 → 44.28 ms` (24.4×), `observe100PerCtrlMs: 3.251 → 0.324 ms` (10.0×), `win180WorldPer100Ms: 18.488 → 14.379 ms`, `win180TotalPer100Ms: 19.870 → 16.997 ms`.
-- `detmath` ek maliyeti (optimizasyon sonrası `world.step`): `14.379 ms` vs native `14.102 ms` (`+0.277 ms` = `+%2.0` tek thread; `raw600Avg1ThreadMs`: `11.986` vs `11.768 ms`).
-- Tam doğrulama zinciri: `pnpm typecheck` (0 hata), `pnpm lint` (0 hata), `pnpm test` (12 dosya / 42 test geçti), `pnpm build` (7/7 paket).
+- Satır kapsamı (`pnpm test:coverage`, `@vitest/coverage-v8`): toplam **%93.41** (`sim-core`: **%93.32**, `evo`: **%93.70**, `funcs: %100`, hedef ≥ %80).
+- `workers=4, warmupSteps=60` karşılaştırması: `totalWallMs=3957.66`, `amortizedStepMs=6.596 ms`, `workerMaxMeanStepMs=6.499 ms` (gerçek duvar saati 3 Worker'dan hızlı), `meanParallelStepMs=8.674 ms` (senkronize olmayan `max_w` üst sınırı), `allAliveWorkerMaxMeanMs=13.344 ms`, `heapKBPerCar=100.36 KB`.
+- Tam doğrulama zinciri: `pnpm typecheck` (0 hata), `pnpm lint` (0 hata), `pnpm test:coverage` (13 dosya / 53 test geçti, 0 hata), `pnpm build` (7/7 paket).
 
 **Spesifikasyondan sapmalar**
-- `ADR-011`: Çapraz V8 1-ULP trigonometri farkını çözmek için FDLIBM 5.3 `detmath.ts` + `planck@1.5.1` yaması + ESLint `Math.*` yasağı eklendi (global `Math` değiştirilmedi).
-- `ADR-012`: `decodeMorph()` ve `GENE_TABLE` `@evodrive/shared`'da konumlandırıldı; `TrigProvider` zorunlu kılındı.
-- `ADR-013`: `repairMorph()` 10:1 kütle oranı için çift yönlü yoğunluk/yarıçap onarımı uygular.
-- `ADR-014`: `apps/lab` → `@evodrive/runner` importuna izin verildi.
+- `ADR-011`: FDLIBM 5.3 `detmath.ts` + `planck@1.5.1` yaması + ESLint `Math.*` yasağı (global `Math` değiştirilmedi).
+- `ADR-012`: `decodeMorph()` ve `GENE_TABLE` `@evodrive/shared`'da (`TrigProvider` zorunlu).
+- `ADR-013`: `repairMorph()` 10:1 kütle oranı için çift yönlü yoğunluk/yarıçap onarımı.
+- `ADR-014`: `apps/lab` → `@evodrive/runner` importu.
+- `ADR-015`: Parçalı dinamik `ChainShape` penceresi (64 segment, ±40 m, hayalet köşeler).
+- `ADR-016`: `observe()` kanal 9 için `world.rayCast` yerine `sampleGroundYAt(pos.x)` (Faz 3 köprü/sarkıt/basamakta yeniden değerlendirilecek).
 
 **Bilinen sorunlar / devreden işler**
-- `bench` `heapKBPerCar` yalnız ana süreç heap farkını raporlar; Worker'lar izole heap kullanır.
-- `workers=4` ile 4 vCPU üzerinde ana thread çekişmesinden ötürü `meanParallelStepMs = 8.336 ms`; varsayılan `workers=3 (hardwareConcurrency - 1)` `7.075 ms` ile `< 8 ms` hedefini sağlar.
+- `planck@1.5.1` ve `stage-js@1.0.2` `engines.node >= 24.0` beyan ettiği için Node 22.23.5'te `WARN Unsupported engine` uyarısı verir (çalışma zamanını etkilemiyor).
+- `bench` `allAliveWorkerMaxMeanMs` (100 araç tamamı canlıyken ~`13.0 ms`) 2.0 GHz 4 vCPU üzerinde Faz 2–3'te evrimle araç ömrü uzadığında tekrar izlenecektir.
 
 **Kullanıcı onayı gereken konular**
-- `feat/phase-01-physics-core` PR incelemesi & merge onayı ve isteğe bağlı bağımsız Gemini Carbon kapı incelemesi (`plan/MODELS.md`).
+- PR #6 merge onayı ve Faz 2'ye geçiş.
 
 ---
 

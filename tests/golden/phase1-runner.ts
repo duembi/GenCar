@@ -78,6 +78,50 @@ export function runGoldenPhase1Scenario(
   return { seed, cars, distancesDigest, top5 };
 }
 
+export async function runGoldenPhase1ScenarioAsync(
+  seed: number,
+  cars: number = GOLDEN_PHASE1_CARS,
+): Promise<GoldenPhase1Entry> {
+  const cfg = parseSimConfig(
+    JSON.parse(readFileSync(resolve(repoRoot, 'config/sim.default.json'), 'utf8')) as unknown,
+  );
+  const track = createTrack(cfg, createTrackRng(seed, 0), 0);
+  const initRng = createInitRng(seed);
+
+  const records: { id: string; maxDistanceM: number; cause: EliminationCause }[] = [];
+  const distBuf = new Float64Array(cars);
+
+  for (let i = 0; i < cars; i += 1) {
+    const genome = randomGenome(initRng, cfg.vehicle, 0, i);
+    const sim = createCarSim(track, genome, cfg, createCarRng(seed, 0, i), i);
+    while (sim.status === 'alive') {
+      sim.step();
+    }
+    const maxDist = sim.maxDistanceM;
+    distBuf[i] = maxDist;
+    records.push({
+      id: genome.meta.id,
+      maxDistanceM: maxDist,
+      cause: sim.cause ?? 'timeout',
+    });
+    await new Promise<void>((resolveTick) => setImmediate(resolveTick));
+  }
+
+  const distancesDigest = createHash('sha256')
+    .update(new Uint8Array(distBuf.buffer, distBuf.byteOffset, distBuf.byteLength))
+    .digest('hex');
+
+  const top5 = [...records]
+    .sort((a, b) =>
+      b.maxDistanceM !== a.maxDistanceM
+        ? b.maxDistanceM - a.maxDistanceM
+        : a.id.localeCompare(b.id),
+    )
+    .slice(0, 5);
+
+  return { seed, cars, distancesDigest, top5 };
+}
+
 export function buildGoldenPhase1Fixture(): GoldenPhase1File {
   const scenarios: Record<string, GoldenPhase1Entry> = {};
   for (const seed of GOLDEN_PHASE1_SEEDS) {

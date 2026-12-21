@@ -27,10 +27,15 @@ export interface BenchResult {
   readonly simSteps: number;
   readonly totalWallMs: number;
   readonly amortizedStepMs: number;
+  readonly workerMaxMeanStepMs: number;
   readonly meanParallelStepMs: number;
   readonly p95ParallelStepMs: number;
   readonly first60StepsMeanMs: number;
-  readonly heapKBPerCar: number;
+  readonly meanAliveCars: number;
+  readonly allAliveSteps: number;
+  readonly allAliveWorkerMaxMeanMs: number;
+  readonly allAliveParallelMeanMs: number;
+  readonly heapKBPerCar: number | null;
 }
 
 function percentile(sorted: readonly number[], p: number): number {
@@ -68,12 +73,13 @@ export async function runBench(options: BenchOptions): Promise<BenchResult> {
     randomGenome(initRng, config.vehicle, 0, i),
   );
 
-  const heapBefore = process.memoryUsage().heapUsed;
   const pool = new WorkerPool(createNodeWorkerFactory(), workers);
   let simSteps = 0;
   let totalWallMs = 0;
   let warmupWallMs = 0;
   let timings: readonly Float64Array[] = [];
+  let aliveCounts: readonly Uint16Array[] = [];
+  let heapKBPerCar: number | null = null;
 
   try {
     await pool.init(config, seed, trackId);
@@ -86,6 +92,7 @@ export async function runBench(options: BenchOptions): Promise<BenchResult> {
       });
       warmupWallMs = performance.now() - tw0;
     }
+
     const t0 = performance.now();
     const res = await pool.runGeneration(0, genomes, {
       maxSteps: steps,
@@ -95,23 +102,47 @@ export async function runBench(options: BenchOptions): Promise<BenchResult> {
     totalWallMs = performance.now() - t0;
     simSteps = res.simSteps;
     timings = res.stepTimingsPerWorkerMs ?? [];
+    aliveCounts = res.aliveCountsPerWorker ?? [];
+
+    // Separate live worker-heap probe: constructs all cars simultaneously, measures retained GC delta
+    const heapRes = await pool.runGeneration(0, genomes, {
+      maxSteps: 0,
+      recordStepTimings: false,
+      measureHeap: true,
+      speed: { kind: 'unlimited' },
+    });
+    if (
+      typeof heapRes.workerHeapDeltaBytes === 'number' &&
+      Number.isFinite(heapRes.workerHeapDeltaBytes)
+    ) {
+      heapKBPerCar = heapRes.workerHeapDeltaBytes / 1024 / cars;
+    }
   } finally {
     await pool.dispose();
   }
 
-  const heapAfter = process.memoryUsage().heapUsed;
-  const heapKBPerCar = Math.max(0, heapAfter - heapBefore) / 1024 / cars;
-
-  // Per-step parallel wall time: max across workers for each step index t
+  // Slowest worker's actual mean step time (free of cross-worker unsynchronized max inflation)
+  let maxWorkerSumMs = 0;
   let maxLen = 0;
   for (const arr of timings) {
     if (arr.length > maxLen) maxLen = arr.length;
+    let wSum = 0;
+    for (let t = 0; t < arr.length; t += 1) {
+      wSum += arr[t] ?? 0;
+    }
+    if (wSum > maxWorkerSumMs) maxWorkerSumMs = wSum;
   }
+  const workerMaxMeanStepMs = steps > 0 ? maxWorkerSumMs / steps : 0;
 
+  // Per-step parallel max across workers (upper bound when workers run unsynchronized in unlimited mode)
   const parallelStepMs: number[] = new Array<number>(maxLen);
   let sum = 0;
   let first60Sum = 0;
   const first60Count = Math.min(60, maxLen);
+
+  let allAliveSteps = 0;
+  let allAliveParallelSum = 0;
+  const allAliveWorkerSums = new Float64Array(timings.length);
 
   for (let t = 0; t < maxLen; t += 1) {
     let maxW = 0;
@@ -124,6 +155,24 @@ export async function runBench(options: BenchOptions): Promise<BenchResult> {
     if (t < first60Count) {
       first60Sum += maxW;
     }
+
+    let aliveAtT = 0;
+    for (const ac of aliveCounts) {
+      aliveAtT += ac[t] ?? 0;
+    }
+    if (aliveAtT === cars) {
+      allAliveSteps += 1;
+      allAliveParallelSum += maxW;
+      for (let w = 0; w < timings.length; w += 1) {
+        allAliveWorkerSums[w] = (allAliveWorkerSums[w] ?? 0) + (timings[w]?.[t] ?? 0);
+      }
+    }
+  }
+
+  let maxAllAliveWorkerSum = 0;
+  for (let w = 0; w < allAliveWorkerSums.length; w += 1) {
+    const val = allAliveWorkerSums[w] ?? 0;
+    if (val > maxAllAliveWorkerSum) maxAllAliveWorkerSum = val;
   }
 
   const sorted = [...parallelStepMs].sort((a, b) => a - b);
@@ -131,6 +180,9 @@ export async function runBench(options: BenchOptions): Promise<BenchResult> {
   const p95ParallelStepMs = percentile(sorted, 95);
   const first60StepsMeanMs = first60Count > 0 ? first60Sum / first60Count : 0;
   const amortizedStepMs = steps > 0 ? totalWallMs / steps : 0;
+  const meanAliveCars = steps > 0 ? simSteps / steps : 0;
+  const allAliveWorkerMaxMeanMs = allAliveSteps > 0 ? maxAllAliveWorkerSum / allAliveSteps : 0;
+  const allAliveParallelMeanMs = allAliveSteps > 0 ? allAliveParallelSum / allAliveSteps : 0;
 
   return {
     workers,
@@ -141,9 +193,14 @@ export async function runBench(options: BenchOptions): Promise<BenchResult> {
     simSteps,
     totalWallMs,
     amortizedStepMs,
+    workerMaxMeanStepMs,
     meanParallelStepMs,
     p95ParallelStepMs,
     first60StepsMeanMs,
+    meanAliveCars,
+    allAliveSteps,
+    allAliveWorkerMaxMeanMs,
+    allAliveParallelMeanMs,
     heapKBPerCar,
   };
 }

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   GOLDEN_PHASE1_SEEDS,
-  runGoldenPhase1Scenario,
+  runGoldenPhase1ScenarioAsync,
   type GoldenPhase1File,
 } from './phase1-runner.js';
 import { GOLDEN_PRNG_SEEDS, computeGoldenPrngDigest, type GoldenPrngFile } from './prng-digest.js';
@@ -28,22 +28,24 @@ describe('golden seed regression (Phase 0 PRNG)', () => {
 });
 
 describe('golden seed regression (Phase 1 physics — 3 seeds x 20 random cars)', () => {
-  it('matches committed distance SHA-256 digests and top-5 cars for seeds 0, 1, 2', () => {
-    const expected = JSON.parse(
-      readFileSync(resolve(goldenDir, 'phase1-v1.json'), 'utf8'),
-    ) as GoldenPhase1File;
+  const expected = JSON.parse(
+    readFileSync(resolve(goldenDir, 'phase1-v1.json'), 'utf8'),
+  ) as GoldenPhase1File;
 
-    expect(expected.version).toBe(1);
-    expect(expected.scenario).toBe('phase1-random-gen0');
+  it.each(GOLDEN_PHASE1_SEEDS)(
+    'matches committed distance SHA-256 digest and top-5 cars for seed %i',
+    async (seed) => {
+      expect(expected.version).toBe(1);
+      expect(expected.scenario).toBe('phase1-random-gen0');
 
-    for (const seed of GOLDEN_PHASE1_SEEDS) {
       const expectedEntry = expected.scenarios[String(seed)];
       expect(expectedEntry).toBeDefined();
-      if (!expectedEntry) continue;
+      if (!expectedEntry) return;
 
-      const actual = runGoldenPhase1Scenario(seed, expectedEntry.cars);
+      const actual = await runGoldenPhase1ScenarioAsync(seed, expectedEntry.cars);
       expect(actual.distancesDigest).toBe(expectedEntry.distancesDigest);
       expect(actual.top5).toEqual(expectedEntry.top5);
-    }
-  }, 30_000);
+    },
+    60_000,
+  );
 });

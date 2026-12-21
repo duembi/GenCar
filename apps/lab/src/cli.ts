@@ -96,12 +96,17 @@ program
         ...(opts.workers !== undefined ? { workers: opts.workers } : {}),
         seed: opts.seed,
       });
+      const heapLabel =
+        res.heapKBPerCar !== null
+          ? `${res.heapKBPerCar.toFixed(2)} KB (worker live retained delta)`
+          : 'Hesaplanamadı';
       process.stdout.write(
         [
           `[lab bench] cars=${String(res.cars)} steps=${String(res.steps)} warmupSteps=${String(res.warmupSteps)} warmupWallMs=${res.warmupWallMs.toFixed(2)} workers=${String(res.workers)} simSteps=${String(res.simSteps)}`,
-          `totalWallMs=${res.totalWallMs.toFixed(2)} amortizedStepMs=${res.amortizedStepMs.toFixed(3)}`,
+          `totalWallMs=${res.totalWallMs.toFixed(2)} amortizedStepMs=${res.amortizedStepMs.toFixed(3)} workerMaxMeanStepMs=${res.workerMaxMeanStepMs.toFixed(3)}`,
           `meanParallelStepMs=${res.meanParallelStepMs.toFixed(3)} p95ParallelStepMs=${res.p95ParallelStepMs.toFixed(3)} first60StepsMeanMs=${res.first60StepsMeanMs.toFixed(3)}`,
-          `heapKBPerCar=${res.heapKBPerCar.toFixed(2)} (note: parent heap delta only; workers have isolated heaps)`,
+          `meanAliveCars=${res.meanAliveCars.toFixed(2)} allAliveSteps=${String(res.allAliveSteps)} allAliveWorkerMaxMeanMs=${res.allAliveWorkerMaxMeanMs.toFixed(3)} allAliveParallelMeanMs=${res.allAliveParallelMeanMs.toFixed(3)}`,
+          `heapKBPerCar=${heapLabel}`,
         ].join('\n') + '\n',
       );
     },

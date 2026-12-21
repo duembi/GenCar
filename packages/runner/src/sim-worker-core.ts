@@ -23,6 +23,7 @@ export interface SimWorkerHost {
   postMessage(message: WorkerToRunnerMessage, transfer?: TransferBuffer[]): void;
   nowMs(): number;
   schedule(fn: () => void): void;
+  heapUsedBytes?(forceGc?: boolean): number | null;
 }
 
 const UNLIMITED_CHUNK_STEPS = 200;
@@ -43,8 +44,11 @@ export function attachSimWorkerCore(host: SimWorkerHost): (msg: RunnerToWorkerMe
   let aliveCount = 0;
   let totalSimSteps = 0;
   let genSteps = 0;
+  let frameSeq = 0;
   let maxSteps: number | undefined;
   let stepTimings: Float64Array | null = null;
+  let aliveCountsPerStep: Uint16Array | null = null;
+  let shardHeapDeltaBytes: number | null | undefined = undefined;
 
   let speedMode: SpeedMode = { kind: 'unlimited' };
   let focusSet: Set<number> | null = null;
@@ -94,6 +98,7 @@ export function attachSimWorkerCore(host: SimWorkerHost): (msg: RunnerToWorkerMe
       }
     }
 
+    const leaderCarIndex = leaderIdx >= 0 ? (cars[leaderIdx]?.carIndex ?? -1) : -1;
     const buffer = new Float32Array(SNAPSHOT_HEADER_FLOATS + selected.length * SNAPSHOT_CAR_FLOATS);
     buffer[0] = genSteps * config.dt;
     buffer[1] = currentGeneration;
@@ -112,10 +117,15 @@ export function attachSimWorkerCore(host: SimWorkerHost): (msg: RunnerToWorkerMe
       {
         type: 'snapshot',
         workerId,
+        frameSeq,
+        aliveCount,
+        leaderCarIndex,
+        leaderMaxDist: leaderIdx >= 0 ? leaderMaxDist : Number.NEGATIVE_INFINITY,
         buffer,
       },
       [buffer.buffer],
     );
+    frameSeq += 1;
   }
 
   function finishGeneration(): void {
@@ -155,13 +165,21 @@ export function attachSimWorkerCore(host: SimWorkerHost): (msg: RunnerToWorkerMe
     results.sort((a, b) => a.carIndex - b.carIndex);
 
     const timings = stepTimings ? stepTimings.subarray(0, genSteps) : undefined;
-    // Copy slice to a standalone transferable Float64Array if recording timings
+    // Copy slices to standalone transferable typed arrays if recording timings
     let timingOut: Float64Array | undefined;
+    let aliveOut: Uint16Array | undefined;
     const transfer: TransferBuffer[] = [];
     if (timings !== undefined) {
       const ab = new ArrayBuffer(timings.byteLength);
       timingOut = new Float64Array(ab);
       timingOut.set(timings);
+      transfer.push(ab);
+    }
+    if (aliveCountsPerStep !== null) {
+      const aliveSlice = aliveCountsPerStep.subarray(0, genSteps);
+      const ab = new ArrayBuffer(aliveSlice.byteLength);
+      aliveOut = new Uint16Array(ab);
+      aliveOut.set(aliveSlice);
       transfer.push(ab);
     }
 
@@ -173,6 +191,8 @@ export function attachSimWorkerCore(host: SimWorkerHost): (msg: RunnerToWorkerMe
         simSteps: totalSimSteps,
         results,
         ...(timingOut !== undefined ? { stepTimingsMs: timingOut } : {}),
+        ...(aliveOut !== undefined ? { aliveCountsPerStep: aliveOut } : {}),
+        ...(shardHeapDeltaBytes !== undefined ? { heapDeltaBytes: shardHeapDeltaBytes } : {}),
       },
       transfer,
     );
@@ -180,9 +200,14 @@ export function attachSimWorkerCore(host: SimWorkerHost): (msg: RunnerToWorkerMe
     cars = [];
     finishedResults = [];
     stepTimings = null;
+    aliveCountsPerStep = null;
+    shardHeapDeltaBytes = undefined;
   }
 
   function advanceOneStep(): void {
+    if (aliveCountsPerStep && genSteps < aliveCountsPerStep.length) {
+      aliveCountsPerStep[genSteps] = aliveCount;
+    }
     const t0 = stepTimings ? host.nowMs() : 0;
 
     for (let i = 0; i < cars.length; i += 1) {
@@ -264,7 +289,9 @@ export function attachSimWorkerCore(host: SimWorkerHost): (msg: RunnerToWorkerMe
           currentGeneration = msg.generation;
           maxSteps = msg.maxSteps;
           genSteps = 0;
+          frameSeq = 0;
           totalSimSteps = 0;
+          shardHeapDeltaBytes = undefined;
 
           const count = msg.genomes.length;
           cars = new Array<CarSim>(count);
@@ -274,9 +301,14 @@ export function attachSimWorkerCore(host: SimWorkerHost): (msg: RunnerToWorkerMe
           if (msg.recordStepTimings) {
             const cap = maxSteps ?? Math.ceil(config.elimination.timeoutS / config.dt) + 1;
             stepTimings = new Float64Array(cap);
+            aliveCountsPerStep = new Uint16Array(cap);
           } else {
             stepTimings = null;
+            aliveCountsPerStep = null;
           }
+
+          const heapBefore =
+            msg.measureHeap && host.heapUsedBytes ? host.heapUsedBytes(true) : null;
 
           for (let i = 0; i < count; i += 1) {
             const genomeJson = msg.genomes[i];
@@ -288,6 +320,14 @@ export function attachSimWorkerCore(host: SimWorkerHost): (msg: RunnerToWorkerMe
             // Stream keyed strictly by (generation, carIndex), NEVER workerId.
             const carRng = createCarRng(runSeed, msg.generation, carIndex);
             cars[i] = createCarSim(track, genome, config, carRng, carIndex);
+          }
+
+          if (msg.measureHeap) {
+            const heapAfter = host.heapUsedBytes ? host.heapUsedBytes(true) : null;
+            shardHeapDeltaBytes =
+              heapBefore !== null && heapAfter !== null
+                ? Math.max(0, heapAfter - heapBefore)
+                : null;
           }
 
           running = true;

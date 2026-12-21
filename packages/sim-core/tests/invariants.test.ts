@@ -94,6 +94,32 @@ describe('Physics invariants (docs/12-testing.md §3 — Phase 1: #1, #2, #7)', 
     expect(Math.abs(vel.y)).toBeLessThan(0.05);
   });
 
+  it('Invariant #2b (CarSim settling): zero-throttle CarSim settles stably above flat ground', () => {
+    const track = createTrack(baseCfg, createTrackRng(7, 0), 0);
+    const zeroCtrl = {
+      act(_obs: Float32Array, out: Float32Array): void {
+        out.fill(0);
+      },
+    };
+    const sim = createCarSim(track, makeTestGenome(), baseCfg, createCarRng(7, 0, 2), 2, zeroCtrl);
+    const steps = Math.round(2 / baseCfg.dt);
+    for (let i = 0; i < steps && sim.status === 'alive'; i += 1) {
+      sim.step();
+    }
+
+    const chassis = sim.getChassisForTest();
+    expect(sim.cause).not.toBe('physics_error');
+    expect(chassis).not.toBeNull();
+    if (chassis) {
+      const pos = chassis.getPosition();
+      const vel = chassis.getLinearVelocity();
+      expect(pos.y).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(vel.x)).toBeLessThan(0.15);
+      expect(Math.abs(vel.y)).toBeLessThan(0.15);
+    }
+    sim.dispose();
+  });
+
   it('Invariant #7 (Guards): NaN state and speed > maxSpeedMps trigger physics_error without throwing', () => {
     const track = createTrack(baseCfg, createTrackRng(7, 0), 0);
 

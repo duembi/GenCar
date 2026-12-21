@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Chain, Vec2, World, type Fixture } from 'planck';
 import { describe, expect, it } from 'vitest';
 import {
+  ELIMINATION_CAUSE_CODE,
   MORPH_GENE_COUNT,
   OBSERVATION_DIM,
   SCHEMA_VERSION,
@@ -11,6 +12,7 @@ import {
   SNAPSHOT_CAUSE_SHIFT,
   SNAPSHOT_FLAG_ALIVE,
   SNAPSHOT_FLAG_ELIMINATED_THIS_STEP,
+  SNAPSHOT_FLAG_FINISHED,
   SNAPSHOT_FLAG_LEADER,
   WHEEL_LOCAL_ACTIVE,
   WHEEL_LOCAL_AXLE_ANGLE,
@@ -22,7 +24,14 @@ import {
   wheelGeneBase,
   type Genome,
 } from '@evodrive/shared';
-import { createCarRng, createCarSim, createTrack, createTrackRng } from '../src/index.js';
+import {
+  createCarRng,
+  createCarSim,
+  createTrack,
+  createTrackRng,
+  detCos,
+  detSin,
+} from '../src/index.js';
 
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const baseCfg = parseSimConfig(
@@ -266,5 +275,189 @@ describe('Planck.js CarSim', () => {
     expect(sim.maxDistanceM).toBeGreaterThan(200);
     expect(maxFixturesObserved).toBeGreaterThanOrEqual(1);
     expect(maxFixturesObserved).toBeLessThanOrEqual(3);
+  });
+
+  it('triggers fell elimination when chassis drops below fellYM and releases world', () => {
+    const track = createTrack(baseCfg, createTrackRng(10, 0), 0);
+    const sim = createCarSim(track, makeCanonicalBuggyGenome(), baseCfg, createCarRng(10, 0, 0), 0);
+    const world = sim.getWorldForTest();
+    const chassis = sim.getChassisForTest();
+    expect(world).not.toBeNull();
+    expect(chassis).not.toBeNull();
+    if (world && chassis) {
+      const dy = baseCfg.elimination.fellYM - 2 - chassis.getPosition().y;
+      let body = world.getBodyList();
+      while (body) {
+        if (body.isDynamic()) {
+          const p = body.getPosition();
+          body.setTransform(Vec2(p.x, p.y + dy), body.getAngle());
+          body.setLinearVelocity(Vec2(0, 0));
+          body.setAngularVelocity(0);
+        }
+        body = body.getNext();
+      }
+    }
+    sim.step();
+
+    expect(sim.status).toBe('eliminated');
+    expect(sim.cause).toBe('fell');
+    expect(sim.stats?.cause).toBe('fell');
+    expect(sim.getWorldForTest()).toBeNull();
+
+    const snap = new Float32Array(SNAPSHOT_CAR_FLOATS);
+    sim.writeSnapshot(snap, 0, false);
+    const flags = snap[1] ?? 0;
+    expect(flags & SNAPSHOT_FLAG_ELIMINATED_THIS_STEP).not.toBe(0);
+    expect(flags >>> SNAPSHOT_CAUSE_SHIFT).toBe(ELIMINATION_CAUSE_CODE.fell);
+  });
+
+  it('triggers finished status when chassis reaches finishXM and sets SNAPSHOT_FLAG_FINISHED', () => {
+    const track = createTrack(baseCfg, createTrackRng(11, 0), 0);
+    const sim = createCarSim(track, makeCanonicalBuggyGenome(), baseCfg, createCarRng(11, 0, 0), 0);
+    const chassis = sim.getChassisForTest();
+    expect(chassis).not.toBeNull();
+    const finishY = track.sampleGroundYAt(track.finishXM) + 1;
+    chassis?.setTransform(Vec2(track.finishXM + 0.5, finishY), 0);
+    sim.step();
+
+    expect(sim.status).toBe('finished');
+    expect(sim.cause).toBe('finished');
+    expect(sim.stats?.status).toBe('finished');
+    expect(sim.getWorldForTest()).toBeNull();
+
+    const snap = new Float32Array(SNAPSHOT_CAR_FLOATS);
+    sim.writeSnapshot(snap, 0, false);
+    const flags = snap[1] ?? 0;
+    expect(flags & SNAPSHOT_FLAG_FINISHED).not.toBe(0);
+    expect(flags >>> SNAPSHOT_CAUSE_SHIFT).toBe(ELIMINATION_CAUSE_CODE.finished);
+  });
+
+  it('computes accurate normalized observe() channels 0..14 including air vs grounded wheel contacts', () => {
+    const track = createTrack(baseCfg, createTrackRng(12, 0), 0);
+    const zeroCtrl = {
+      act(_obs: Float32Array, out: Float32Array): void {
+        out.fill(0);
+      },
+    };
+    const sim = createCarSim(
+      track,
+      makeCanonicalBuggyGenome(),
+      baseCfg,
+      createCarRng(12, 0, 0),
+      0,
+      zeroCtrl,
+    );
+    const obs = new Float32Array(OBSERVATION_DIM);
+
+    // At spawn the car is airborne (spawnHeightOffsetM above flat ground)
+    sim.observe(obs);
+    expect(obs[5]).toBe(0);
+    expect(obs[6]).toBe(0);
+    expect(obs[7]).toBe(0);
+    expect(obs[8]).toBe(0);
+
+    // Set known linear & angular velocity and verify normalized channels 0..4, 9..14
+    const chassis = sim.getChassisForTest();
+    expect(chassis).not.toBeNull();
+    chassis?.setLinearVelocity(Vec2(15, -6));
+    chassis?.setAngularVelocity(2.5);
+    chassis?.setTransform(Vec2(25, track.sampleGroundYAt(25) + 2.5), 0.4);
+    sim.observe(obs);
+
+    const oc = baseCfg.observation;
+    expect(obs[0]).toBeCloseTo(15 / oc.speedNormMps, 5);
+    expect(obs[1]).toBeCloseTo(-6 / oc.speedNormMps, 5);
+    expect(obs[2]).toBeCloseTo(detSin(0.4), 5);
+    expect(obs[3]).toBeCloseTo(detCos(0.4), 5);
+    expect(obs[4]).toBeCloseTo(2.5 / oc.angularVelNormRadPerSec, 5);
+    expect(obs[9]).toBeCloseTo(2.5 / oc.groundDistNormM, 5);
+
+    const halfPi = Math.PI * 0.5;
+    for (let i = 0; i < baseCfg.track.lookaheadDistancesM.length; i += 1) {
+      const dist = baseCfg.track.lookaheadDistancesM[i] ?? 0;
+      const expectedSlope = Math.max(-1, Math.min(1, track.sampleSlopeAt(25 + dist) / halfPi));
+      expect(obs[10 + i]).toBeCloseTo(expectedSlope, 5);
+    }
+
+    // Drop back onto flat start platform so active wheels 0 and 1 touch ground while inactive 2 and 3 remain 0
+    const settledSim = createCarSim(
+      track,
+      makeCanonicalBuggyGenome(),
+      baseCfg,
+      createCarRng(12, 0, 1),
+      1,
+      zeroCtrl,
+    );
+    for (let i = 0; i < 120 && settledSim.status === 'alive'; i += 1) {
+      settledSim.step();
+    }
+    settledSim.observe(obs);
+    expect(obs[5]).toBe(1);
+    expect(obs[6]).toBe(1);
+    expect(obs[7]).toBe(0);
+    expect(obs[8]).toBe(0);
+    sim.dispose();
+    settledSim.dispose();
+  });
+
+  it('handles negative, partial, and NaN throttle safely in applyAction()', () => {
+    const track = createTrack(baseCfg, createTrackRng(13, 0), 0);
+    const makeConstCtrl = (val: number) => ({
+      act(_obs: Float32Array, out: Float32Array): void {
+        out.fill(0);
+        out[0] = val;
+      },
+    });
+
+    const revSim = createCarSim(
+      track,
+      makeCanonicalBuggyGenome(),
+      baseCfg,
+      createCarRng(13, 0, 0),
+      0,
+      makeConstCtrl(-1),
+    );
+    const partSim = createCarSim(
+      track,
+      makeCanonicalBuggyGenome(),
+      baseCfg,
+      createCarRng(13, 0, 1),
+      1,
+      makeConstCtrl(0.25),
+    );
+    const fullSim = createCarSim(
+      track,
+      makeCanonicalBuggyGenome(),
+      baseCfg,
+      createCarRng(13, 0, 2),
+      2,
+      makeConstCtrl(1.0),
+    );
+    const nanSim = createCarSim(
+      track,
+      makeCanonicalBuggyGenome(),
+      baseCfg,
+      createCarRng(13, 0, 3),
+      3,
+      makeConstCtrl(Number.NaN),
+    );
+
+    for (let i = 0; i < 120; i += 1) {
+      revSim.step();
+      partSim.step();
+      fullSim.step();
+      expect(() => nanSim.step()).not.toThrow();
+    }
+
+    expect(revSim.distanceM).toBeLessThan(-1);
+    expect(partSim.distanceM).toBeGreaterThan(0);
+    expect(fullSim.distanceM).toBeGreaterThan(partSim.distanceM);
+    expect(nanSim.cause).not.toBe('physics_error');
+    expect(Math.abs(nanSim.distanceM)).toBeLessThan(0.5);
+
+    revSim.dispose();
+    partSim.dispose();
+    fullSim.dispose();
+    nanSim.dispose();
   });
 });

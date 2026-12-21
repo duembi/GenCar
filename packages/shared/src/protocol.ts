@@ -102,6 +102,7 @@ export interface StartGenerationPayload {
   readonly modelVersions: Readonly<Record<string, string>>;
   readonly maxSteps?: number | undefined;
   readonly recordStepTimings?: boolean | undefined;
+  readonly measureHeap?: boolean | undefined;
 }
 
 export type RunnerToWorkerMessage =
@@ -134,6 +135,10 @@ export type WorkerToRunnerMessage =
   | {
       readonly type: 'snapshot';
       readonly workerId: number;
+      readonly frameSeq: number;
+      readonly aliveCount: number;
+      readonly leaderCarIndex: number;
+      readonly leaderMaxDist: number;
       readonly buffer: Float32Array;
     }
   | {
@@ -148,6 +153,8 @@ export type WorkerToRunnerMessage =
       readonly simSteps: number;
       readonly results: readonly CarStats[];
       readonly stepTimingsMs?: Float64Array | undefined;
+      readonly aliveCountsPerStep?: Uint16Array | undefined;
+      readonly heapDeltaBytes?: number | null | undefined;
     }
   | {
       readonly type: 'error';

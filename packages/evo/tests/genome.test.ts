@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -5,9 +8,17 @@ import {
   SCHEMA_VERSION,
   WHEEL_LOCAL_ACTIVE,
   decodeMorph,
+  parseSimConfig,
   wheelGeneBase,
 } from '@evodrive/shared';
-import { DET_TRIG, createInitRng } from '@evodrive/sim-core';
+import {
+  DET_TRIG,
+  createCarRng,
+  createCarSim,
+  createInitRng,
+  createTrack,
+  createTrackRng,
+} from '@evodrive/sim-core';
 import {
   deserializeGenome,
   formatGenomeId,
@@ -16,6 +27,10 @@ import {
   serializeGenome,
 } from '../src/index.js';
 
+const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
+const baseCfg = parseSimConfig(
+  JSON.parse(readFileSync(resolve(repoRoot, 'config/sim.default.json'), 'utf8')) as unknown,
+);
 const REPAIR_CFG = { minChassisAreaM2: 0.5, maxMassRatio: 10 };
 
 describe('genome generation, repair, and serialization', () => {
@@ -24,8 +39,9 @@ describe('genome generation, repair, and serialization', () => {
     expect(formatGenomeId(0, 0)).toBe('g-000000-0000');
   });
 
-  it('repairs 10,000 random genomes so every single one is valid, finite, and constructible', () => {
+  it('repairs and constructs 10,000 random genomes in real Planck CarSim worlds', async () => {
     const rng = createInitRng(1337);
+    const track = createTrack(baseCfg, createTrackRng(1337, 0), 0);
     const failures: string[] = [];
     for (let i = 0; i < 10_000; i += 1) {
       const genome = randomGenome(rng, REPAIR_CFG, 0, i);
@@ -54,10 +70,21 @@ describe('genome generation, repair, and serialization', () => {
         failures.push(
           `invalid decoded at ${i}: area=${decoded.chassisAreaM2} wheels=${decoded.activeWheelCount} ratio=${decoded.massRatio}`,
         );
+        continue;
+      }
+
+      const sim = createCarSim(track, genome, baseCfg, createCarRng(1337, 0, i), i);
+      sim.step();
+      if (sim.cause === 'physics_error') {
+        failures.push(`physics_error on step 1 at ${i}`);
+      }
+      sim.dispose();
+      if (i % 500 === 499) {
+        await new Promise<void>((resolveTick) => setImmediate(resolveTick));
       }
     }
     expect(failures).toEqual([]);
-  });
+  }, 60_000);
 
   it('enforces idempotence and invariants across arbitrary fast-check inputs', () => {
     const geneArb = fc.oneof(

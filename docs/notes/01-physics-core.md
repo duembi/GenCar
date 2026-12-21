@@ -36,6 +36,7 @@ Tüm genler `[0, 1]` aralığında normalleştirilmiş tek bir `Float32Array(92)
 - `sim-worker-core.ts` çalışma ortamından bağımsızdır; aynı kod `node-worker.ts` (`worker_threads`) ve `browser-worker.ts` (Web Worker) tarafından sarılır.
 - Araç PRNG akışı yalnızca `(runSeed, generation, carIndex)` ile türetilir (`workerId` asla girmez).
 - `WorkerPool` sonuçları varış sırasına bakmadan her zaman `carIndex` sırasına dizer. Bu sayede **Worker 1 = Worker 4** ve **Tarayıcı Web Worker = Node `worker_threads`** eşitliği sağlanır.
+- **Küresel snapshot birleştirme:** `WorkerPool`, her `frameSeq` için tüm aktif Worker parçalarını tek bir `Float32Array` tamponunda birleştirir (`carIndex` artan sırada, toplam küresel `aliveCount` ve tüm popülasyonda en fazla **1** `SNAPSHOT_FLAG_LEADER`). `setFocus` yalnız döndürülen kayıtları filtreler; `aliveCount` küresel kalır.
 
 ## 6. Çapraz V8 Determinizmi: FDLIBM 5.3 `detmath.ts` ve Planck.js Yaması (`ADR-011`)
 
@@ -45,18 +46,18 @@ Tüm genler `[0, 1]` aralığında normalleştirilmiş tek bir `Float32Array(92)
   - `detCos(x)`: Node `0xbfe75aa131bce02b` === Chrome `0xbfe75aa131bce02b`
 - **Çözüm (global `Math` mutasyonu yok):**
   - `packages/sim-core/src/detmath.ts`: SunSoft FDLIBM 5.3 saf JS portu (`detSin`, `detCos`, `detTan`, `detAtan`, `detAtan2`, `detLog`, `detExp`). Sıfır heap ayırma, küçük açılar için `TypedArray`-sız hızlı yol, büyük açılar için tam Payne–Hanek `rem_pio2`.
-  - `patches/planck@1.5.1.patch` (`pnpm patch`): `planck` içindeki 8 yerel trigonometri takma adını (`Rot`, `Matrix`, `Position`, `Sweep`) `setTrigImpl({ sin, cos, atan2 })` ile `detmath`'e yönlendirir.
+  - `patches/planck@1.5.1.patch` (`pnpm patch`): `planck` içindeki 8 yerel trigonometri takma adını (`Rot`, `Matrix`, `Position`, `Sweep`) `setTrigImpl({ sin, cos, atan2 })` ile `detmath`'e yönlendirir. (Not: `planck@1.5.1` ve `stage-js@1.0.2` paketleri `engines.node >= 24.0` beyan ettiği için Node 22'de `WARN Unsupported engine` üretir; çalışma zamanını etkilemez.)
   - `packages/shared/src/genome.ts`: `decodeMorph(morph, trig, opts?)` zorunlu `TrigProvider` parametresi alır (`ADR-012`).
   - `eslint.config.mjs`: `sim-core`, `evo`, `ml` ve `shared/src` içinde native `Math.{sin,cos,tan,atan2,exp,log,pow}` çağrılarını yasaklar.
 - **Doğrulama:**
   - `tests/cross-env/detmath-parity.spec.ts`: **1.000.000 girdi × 5 fonksiyon** — tüm SHA-256 özetleri Node ve Chrome arasında birebir eşleşti (**0 bit farkı**).
   - `tests/cross-env/worker-parity.spec.ts`: **5/5 genom bit-bire-bir aynı** (araç 3 dahil: 2210 adım, `516.6841471159231 m`).
 
-## 7. Kapı 4 Performans Optimizasyonları ve Profil
+## 7. Kapı 4 Performans Optimizasyonları, Profil ve Bellek (`ADR-015`, `ADR-016`)
 
 Geometriyi değiştirmeden iki optimizasyon uygulandı (`packages/sim-core/src/car-sim.ts`):
-1. **Parçalı `ChainShape` (`TRACK_CHUNK_SEGMENTS = 64`, pencere ±40 m):** Her araç dünyasında 2.132 köşelik tek zincir yerine aktif pencereyi kapsayan 1–3 parça tutulur; ek yerlerinde `setPrevVertex` / `setNextVertex` hayalet köşeleri korunur.
-2. **Doğrudan zemin yüksekliği (`sampleGroundYAt`):** Monoton `x` pistinde aşağı `world.rayCast` yerine ikili aramalı `track.sampleGroundYAt(pos.x)` kullanılır (`< 1e-4 m` eşdeğerlik birim testiyle doğrulandı).
+1. **Parçalı `ChainShape` (`ADR-015`, `TRACK_CHUNK_SEGMENTS = 64`, pencere ±40 m):** Her araç dünyasında 2.132 köşelik tek zincir yerine aktif pencereyi kapsayan 1–3 parça tutulur; ek yerlerinde `setPrevVertex` / `setNextVertex` hayalet köşeleri korunur.
+2. **Doğrudan zemin yüksekliği (`ADR-016`, `sampleGroundYAt`):** Monoton `x` pistinde aşağı `world.rayCast` yerine ikili aramalı `track.sampleGroundYAt(pos.x)` kullanılır (`< 1e-4 m` eşdeğerlik birim testiyle doğrulandı; Faz 3'te sarkıt/köprü/basamak açılırsa `world.rayCast`'e dönülecek).
 
 Tek thread bileşen profili (100 araç, tohum 0, 60 adım ısınma, 180 adım penceresi, 100 canlı araç başına normalize):
 | Metrik | Optimizasyon Öncesi (`detmath`) | Optimizasyon Öncesi (`native`) | Optimizasyon Sonrası (`detmath`) | Optimizasyon Sonrası (`native`) |
@@ -67,9 +68,9 @@ Tek thread bileşen profili (100 araç, tohum 0, 60 adım ısınma, 180 adım pe
 | `win180TotalPer100Ms` | 19.870 ms | 19.137 ms | **16.997 ms** | 17.072 ms |
 | `raw600Avg1ThreadMs` | 13.886 ms | 13.468 ms | **11.986 ms** | 11.768 ms |
 
-Not: `win180WorldPer100Ms` ayrı bir `Pass 2` döngüsünde `applyAction` olmadan ölçüldüğü için `Pass 1 - Pass 2` farkındaki `otherJs` kalemi eklem/temas durumu farklarını da içerir; `detmath`'in gerçek ek yükü `world.step()` içinde tek thread'de ~`+0.28 ms` (`+%2.0`) düzeyindedir.
-
-Paralel `pnpm lab bench --cars 100 --steps 600` (4 vCPU, Node `v22.23.5`):
-- **Varsayılan (`workers=3`, `warmupSteps=60`):** `warmupWallMs=1404.08`, `totalWallMs=3580.01`, `amortizedStepMs=5.967 ms`, **`meanParallelStepMs=7.075 ms`** (**< 8 ms geçti**), `p95ParallelStepMs=17.072 ms`, `first60StepsMeanMs=18.820 ms`, `heapKBPerCar=17.68 KB` (ana süreç delta; Worker heap'leri ayrıdır).
-- Karşılaştırma (`workers=4`, `warmupSteps=60`): `meanParallelStepMs=8.336 ms`, `amortizedStepMs=6.444 ms` (4 vCPU'da ana thread + 4 Worker çekişmesi).
-- Karşılaştırma (`workers=3`, `warmupSteps=0` soğuk): `meanParallelStepMs=8.628 ms`, `amortizedStepMs=7.129 ms`.
+Paralel `pnpm lab bench --cars 100 --steps 600` (4 vCPU, Node `v22.23.5`; inceleme sonrası güncel `bench.ts`):
+- **Varsayılan (`workers=3`, `warmupSteps=60`):** `warmupWallMs=1251.63`, `totalWallMs=4110.72`, `amortizedStepMs=6.851 ms`, **`workerMaxMeanStepMs=6.748 ms`** (en yavaş Worker gerçek ortalaması), `meanParallelStepMs=7.979 ms` (bariyer üst sınırı), `p95ParallelStepMs=21.346 ms`, `first60StepsMeanMs=20.479 ms`.
+  - **Hayatta kalma seyrelmesi şeffaflığı:** `meanAliveCars=66.72`, `allAliveSteps=157`, **`allAliveWorkerMaxMeanMs=12.982 ms`** (`allAliveParallelMeanMs=16.110 ms`) — yani 100 aracın tamamı canlıyken 2.0 GHz 4 vCPU'da adım maliyeti ~`13.0 ms`'dir (Faz 2/3'te evrimle ömür uzadığında izlenmelidir).
+  - **Gerçek Worker içi bellek (`node:v8` GC sonrası canlı fark):** **`heapKBPerCar = 104.89 KB`**.
+- **Karşılaştırma (`workers=4`, `warmupSteps=60`):** `totalWallMs=3957.66`, `amortizedStepMs=6.596 ms`, **`workerMaxMeanStepMs=6.499 ms`** (gerçek duvar saati ve en yavaş Worker 3 Worker'dan hızlı; `meanParallelStepMs=8.674 ms` senkronize olmayan `unlimited` moddaki `max_w` şişmesini yansıtır), `allAliveWorkerMaxMeanMs=13.344 ms`, `heapKBPerCar=100.36 KB`.
+- **Test kapsamı (`pnpm test:coverage`, `@vitest/coverage-v8`):** `sim-core` satır kapsamı **%93.32**, `evo` satır kapsamı **%93.70**, toplam **%93.41** (`docs/12-testing.md` §6 hedefi ≥ %80).

@@ -17,5 +17,13 @@ export default defineConfig({
   test: {
     include: ['packages/*/tests/**/*.test.ts', 'apps/*/tests/**/*.test.ts', 'tests/**/*.test.ts'],
     environment: 'node',
+    coverage: {
+      provider: 'v8',
+      include: ['packages/sim-core/src/**/*.ts', 'packages/evo/src/**/*.ts'],
+      reporter: ['text', 'json-summary'],
+      thresholds: {
+        lines: 80,
+      },
+    },
   },
 });
